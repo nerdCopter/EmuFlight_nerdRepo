@@ -79,6 +79,7 @@
 #include "interface/msp.h"
 #include "interface/msp_box.h"
 #include "interface/msp_protocol.h"
+#include "interface/msp_reboot.h"
 
 #include "io/asyncfatfs/asyncfatfs.h"
 #include "io/beeper.h"
@@ -255,6 +256,9 @@ static void mspFc4waySerialCommand(sbuf_t *dst, sbuf_t *src, mspPostProcessFnPtr
 
 static void mspRebootFn(serialPort_t *serialPort) {
     UNUSED(serialPort);
+    if (!mspRebootIsAllowed()) {
+        return;
+    }
     stopPwmAllMotors();
     switch (rebootMode) {
     case MSP_REBOOT_FIRMWARE:
@@ -1424,6 +1428,9 @@ static mspResult_e mspFcProcessOutCommandWithArg(mspDescriptor_t srcDesc, uint8_
     }
     break;
     case MSP_REBOOT:
+        if (!mspRebootIsAllowed()) {
+            return MSP_RESULT_ERROR;
+        }
         if (sbufBytesRemaining(src)) {
             rebootMode = sbufReadU8(src);
             if (rebootMode >= MSP_REBOOT_COUNT
@@ -1479,6 +1486,20 @@ static void mspFcDataFlashReadCommand(sbuf_t *dst, sbuf_t *src) {
         useLegacyFormat = true;
     }
     serializeDataflashReadReply(dst, readAddress, readLength, useLegacyFormat, allowCompression);
+}
+#endif
+
+#ifdef USE_RTC_TIME
+static mspResult_e mspSetRtc(sbuf_t *src) {
+    dateTime_t dt;
+    dt.year = sbufReadU16(src);
+    dt.month = sbufReadU8(src);
+    dt.day = sbufReadU8(src);
+    dt.hours = sbufReadU8(src);
+    dt.minutes = sbufReadU8(src);
+    dt.seconds = sbufReadU8(src);
+    dt.millis = 0;
+    return rtcSetDateTime(&dt) ? MSP_RESULT_ACK : MSP_RESULT_ERROR;
 }
 #endif
 
@@ -2293,18 +2314,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         }
         break;
 #ifdef USE_RTC_TIME
-        case MSP_SET_RTC: {
-    dateTime_t dt;
-    dt.year = sbufReadU16(src);
-    dt.month = sbufReadU8(src);
-    dt.day = sbufReadU8(src);
-    dt.hours = sbufReadU8(src);
-    dt.minutes = sbufReadU8(src);
-    dt.seconds = sbufReadU8(src);
-    dt.millis = 0;
-    rtcSetDateTime(&dt);
-    }
-    break;
+        case MSP_SET_RTC:
+        return mspSetRtc(src);
 #endif
         case MSP_SET_TX_INFO:
         setRssiMsp(sbufReadU8(src));
