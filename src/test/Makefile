@@ -66,6 +66,11 @@ baro_ms5611_unittest_DEFINES := \
                 USE_BARO_MS5611 \
                 USE_BARO_SPI_MS5611
 
+battery_presence_unittest_SRC := \
+		$(USER_DIR)/sensors/battery.c \
+		$(USER_DIR)/common/filter.c \
+		$(USER_DIR)/common/maths.c
+
 battery_unittest_SRC := \
 		$(USER_DIR)/sensors/battery.c \
 		$(USER_DIR)/common/maths.c
@@ -793,6 +798,25 @@ gps_ublox_unittest_SRC := \
 		$(USER_DIR)/common/maths.c
 
 gps_ublox_unittest_CFLAGS := -DUSE_GPS_UBLOX -DUSE_GPS_NMEA -DUSE_RTC_TIME
+
+
+gps_nmea_unittest_SRC := \
+		$(USER_DIR)/common/gps_conversion.c \
+		$(USER_DIR)/common/maths.c \
+		$(USER_DIR)/fc/runtime_config.c \
+		$(TEST_DIR)/gps_nmea_test_support.c
+
+gps_nmea_unittest_DEFINES := \
+		USE_GPS_NMEA \
+		USE_RTC_TIME
+
+# Compile the whole GPS translation unit, keep only the NMEA parser paths.
+gps_nmea_unittest_CFLAGS := -ffunction-sections -fdata-sections
+ifdef MACOSX
+gps_nmea_unittest_LDFLAGS := -Wl,-dead_strip
+else
+gps_nmea_unittest_LDFLAGS := -Wl,--gc-sections
+endif
 
 
 io_serial_unittest_SRC := \
