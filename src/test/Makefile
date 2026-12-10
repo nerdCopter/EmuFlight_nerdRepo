@@ -800,6 +800,25 @@ gps_ublox_unittest_SRC := \
 gps_ublox_unittest_CFLAGS := -DUSE_GPS_UBLOX -DUSE_GPS_NMEA -DUSE_RTC_TIME
 
 
+gps_nmea_unittest_SRC := \
+		$(USER_DIR)/common/gps_conversion.c \
+		$(USER_DIR)/common/maths.c \
+		$(USER_DIR)/fc/runtime_config.c \
+		$(TEST_DIR)/gps_nmea_test_support.c
+
+gps_nmea_unittest_DEFINES := \
+		USE_GPS_NMEA \
+		USE_RTC_TIME
+
+# Compile the whole GPS translation unit, keep only the NMEA parser paths.
+gps_nmea_unittest_CFLAGS := -ffunction-sections -fdata-sections
+ifdef MACOSX
+gps_nmea_unittest_LDFLAGS := -Wl,-dead_strip
+else
+gps_nmea_unittest_LDFLAGS := -Wl,--gc-sections
+endif
+
+
 io_serial_unittest_SRC := \
 		$(USER_DIR)/io/serial.c \
 		$(USER_DIR)/drivers/serial_pinconfig.c
@@ -1022,6 +1041,31 @@ rx_ranges_unittest_SRC := \
 		$(USER_DIR)/pg/pg.c \
 		$(USER_DIR)/pg/rx.c
 
+
+rx_spi_expresslrs_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+        $(USER_DIR)/rx/expresslrs_common.c \
+        $(USER_DIR)/rx/expresslrs.c \
+        $(TEST_DIR)/atomic_stubs.c \
+
+rx_spi_expresslrs_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        USE_RX_SX127X= \
+
+rx_spi_expresslrs_v4_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+        $(USER_DIR)/rx/expresslrs_common.c \
+        $(USER_DIR)/rx/expresslrs.c \
+        $(TEST_DIR)/atomic_stubs.c \
+
+rx_spi_expresslrs_v4_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        USE_RX_SX127X= \
+        USE_ELRSV4= \
 
 rx_rx_unittest_SRC := \
 		$(USER_DIR)/rx/rx.c \
