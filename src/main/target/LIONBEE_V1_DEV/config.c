@@ -42,6 +42,14 @@ static targetSerialPortFunction_t targetSerialPortFunction[] = {
 void targetConfiguration(void)
 {
     targetSerialPortFunctionConfig(targetSerialPortFunction, ARRAYLEN(targetSerialPortFunction));
+#ifdef USE_GPS
+    // TEST BUILD ONLY: GPS port at 115200 for the NMEA bench default
+    for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
+        if (serialConfigMutable()->portConfigs[i].identifier == SERIAL_PORT_UART5) {
+            serialConfigMutable()->portConfigs[i].gps_baudrateIndex = BAUD_115200;
+        }
+    }
+#endif
 #ifdef USE_LED_STRIP
     // Four GPS-status LEDs on one row.
     parseLedStripConfig(0, "0,0::G:0");
@@ -50,7 +58,7 @@ void targetConfiguration(void)
     parseLedStripConfig(3, "3,0::G:0");
 #endif
 #ifdef USE_GPS
-    gpsConfigMutable()->provider = GPS_UBLOX;
+    gpsConfigMutable()->provider = GPS_NMEA;   // TEST BUILD ONLY: NMEA bench default
     gpsConfigMutable()->gps_ublox_use_galileo = true;
 #endif
 #ifdef USE_VTX_RTC6705
