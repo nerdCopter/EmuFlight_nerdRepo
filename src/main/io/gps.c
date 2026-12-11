@@ -71,8 +71,6 @@
 #define LOG_UBLOX_VELNED 'V'
 #define LOG_UBLOX_MONVER 'M'
 
-#define GPS_SV_MAXSATS   16
-
 char gpsPacketLog[GPS_PACKET_LOG_ENTRY_COUNT];
 static char *gpsPacketLogChar = gpsPacketLog;
 // **********************
@@ -105,10 +103,10 @@ uint32_t GPS_svInfoReceivedCount = 0; // SV = Space Vehicle, counter increments 
 uint8_t GPS_update = 0;             // it's a binary toggle to distinct a GPS position update
 
 uint8_t GPS_numCh;                          // Number of channels
-uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS];     // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
-uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS];    // Satellite ID
-uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS]; // Bitfield Qualtity
-uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS];     // Carrier to Noise Ratio (Signal Strength)
+uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS_M8N];     // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
+uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS_M8N];    // Satellite ID
+uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS_M8N]; // Bitfield Qualtity
+uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS_M8N];     // Carrier to Noise Ratio (Signal Strength)
 
 // GPS timeout for wrong baud rate/disconnection/etc in milliseconds (default 2.5second)
 #define GPS_TIMEOUT (2500)
@@ -392,7 +390,8 @@ PG_RESET_TEMPLATE(gpsConfig_t, gpsConfig,
                   .sbasMode = SBAS_AUTO,
                   .autoConfig = GPS_AUTOCONFIG_ON,
                   .autoBaud = GPS_AUTOBAUD_OFF,
-                  .gps_ublox_use_galileo = false
+                  .gps_ublox_use_galileo = false,
+                  .gps_set_home_point_once = false
                  );
 
 static void shiftPacketLog(void) {
@@ -1019,7 +1018,7 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             case 3:
                 // Total number of SVs visible
-                svStageNumCh = MIN(grab_fields(string, 0), (uint32_t)GPS_SV_MAXSATS); // MSP_GPSSVINFO reads GPS_numCh array entries
+                svStageNumCh = MIN(grab_fields(string, 0), (uint32_t)GPS_SV_MAXSATS_LEGACY); // MSP_GPSSVINFO reads GPS_numCh array entries
                 break;
             }
             if (param < 4)
@@ -1109,7 +1108,7 @@ static bool gpsNewFrameNMEA(char c) {
                     }
                     for (int i = 0; i < satsInMessage; i++) {
                         int slot = 4 * ((int)svMessageNum - 1) + i;
-                        if (svMessageNum < 1 || slot >= GPS_SV_MAXSATS)
+                        if (svMessageNum < 1 || slot >= GPS_SV_MAXSATS_LEGACY)
                             break;
                         GPS_svinfo_chn[slot] = slot + 1;
                         GPS_svinfo_svid[slot] = svStageSvid[i];
@@ -1394,9 +1393,8 @@ static bool _new_speed;
 //15:17:55  R -> UBX NAV,  Size 100,  'Navigation'
 //15:17:55  R -> UBX NAV-SVINFO,  Size 328,  'Satellite Status and Information'
 
-// from the UBlox6 document, the largest payout we receive i the NAV-SVINFO and the payload size
-// is calculated as 8 + 12*numCh.  numCh in the case of a Glonass receiver is 28.
-#define UBLOX_PAYLOAD_SIZE 344
+// the largest payload we keep is NAV-SAT with GPS_SV_MAXSATS_M8N entries: 8 + 12 * 32 (NAV-SVINFO is 8 + 12 * numCh)
+#define UBLOX_PAYLOAD_SIZE (8 + 12 * GPS_SV_MAXSATS_M8N)
 
 
 // Receive buffer
@@ -1584,7 +1582,7 @@ static bool UBLOX_parse_gps(void) {
         *gpsPacketLogChar = LOG_UBLOX_SVINFO;
         const uint16_t stored = MIN(_payload_length, UBLOX_PAYLOAD_SIZE);
         uint8_t count = MIN(_buffer.svinfo.numCh, (stored - UBX_NAV_SVINFO_HEADER_SIZE) / UBX_NAV_SVINFO_CHANNEL_SIZE);
-        count = MIN(count, GPS_SV_MAXSATS);
+        count = MIN(count, GPS_SV_MAXSATS_LEGACY);
         GPS_numCh = count;
         for (i = 0; i < count; i++) {
             GPS_svinfo_chn[i] = _buffer.svinfo.channel[i].chn;
@@ -1593,7 +1591,7 @@ static bool UBLOX_parse_gps(void) {
             GPS_svinfo_cno[i] = _buffer.svinfo.channel[i].cno;
         }
         // clear the entries left over from an earlier, longer message: consumers read the whole array
-        for (; i < GPS_SV_MAXSATS; i++) {
+        for (; i < GPS_SV_MAXSATS_M8N; i++) {
             GPS_svinfo_chn[i] = 0;
             GPS_svinfo_svid[i] = 0;
             GPS_svinfo_quality[i] = 0;
@@ -1610,17 +1608,17 @@ static bool UBLOX_parse_gps(void) {
         // the buffer holds only the first UBLOX_PAYLOAD_SIZE bytes of a longer message
         const uint16_t stored = MIN(_payload_length, UBLOX_PAYLOAD_SIZE);
         uint8_t count = MIN(_buffer.sat.numSvs, (stored - UBX_NAV_SAT_HEADER_SIZE) / UBX_NAV_SAT_SV_SIZE);
-        count = MIN(count, GPS_SV_MAXSATS);
-        GPS_numCh = count;
+        count = MIN(count, GPS_SV_MAXSATS_M8N);
+        // always report GPS_SV_MAXSATS_M8N entries (more than the legacy 16 tells the reader that chn is the gnssId); unused entries have chn 255
+        GPS_numCh = GPS_SV_MAXSATS_M8N;
         for (i = 0; i < count; i++) {
             GPS_svinfo_chn[i] = _buffer.sat.sv[i].gnssId;
             GPS_svinfo_svid[i] = _buffer.sat.sv[i].svId;
             GPS_svinfo_quality[i] = _buffer.sat.sv[i].flags & 0x07;
             GPS_svinfo_cno[i] = _buffer.sat.sv[i].cno;
         }
-        // clear the entries left over from an earlier, longer message: consumers read the whole array
-        for (; i < GPS_SV_MAXSATS; i++) {
-            GPS_svinfo_chn[i] = 0;
+        for (; i < GPS_SV_MAXSATS_M8N; i++) {
+            GPS_svinfo_chn[i] = 255;
             GPS_svinfo_svid[i] = 0;
             GPS_svinfo_quality[i] = 0;
             GPS_svinfo_cno[i] = 0;
@@ -1675,7 +1673,7 @@ static bool gpsNewFrameUBLOX(uint8_t data) {
         _step++;
         _ck_b += (_ck_a += data);       // checksum byte
         _payload_length += (uint16_t)(data << 8);
-        // NAV-SAT lists every tracked satellite and can exceed the buffer; the parser keeps the first 16
+        // NAV-SAT lists every tracked satellite and can exceed the buffer; the parser keeps the first GPS_SV_MAXSATS_M8N
         // NAV-SAT and MON-VER may be longer than the buffer: only their first bytes are read, the checksum covers all
         if (_payload_length > UBLOX_PAYLOAD_SIZE && !(_class == CLASS_NAV && _msg_id == MSG_SAT) &&
             !(_class == UBLOX_CLASS_MON && _msg_id == UBLOX_MSG_MON_VER)) {
@@ -1754,6 +1752,10 @@ void GPS_calc_longitude_scaling(int32_t lat) {
 
 
 void GPS_reset_home_position(void) {
+    // with gps_set_home_point_once the first home point stays until power off (Betaflight 4.5 gps.c:2543)
+    if (STATE(GPS_FIX_HOME) && gpsConfig()->gps_set_home_point_once) {
+        return;
+    }
     if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
         GPS_home[LAT] = gpsSol.llh.lat;
         GPS_home[LON] = gpsSol.llh.lon;
@@ -1815,7 +1817,7 @@ void onGpsNewData(void) {
     if (!(STATE(GPS_FIX) && gpsSol.numSat >= 5)) {
         return;
     }
-    if (!ARMING_FLAG(ARMED))
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
         DISABLE_STATE(GPS_FIX_HOME);
     if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
         GPS_reset_home_position();
