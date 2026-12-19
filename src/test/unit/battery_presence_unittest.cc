@@ -1,21 +1,18 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight.
  *
- * Cleanflight and Betaflight are free software. You can redistribute
- * this software and/or modify this software under the terms of the
- * GNU General Public License as published by the Free Software
- * Foundation, either version 3 of the License, or (at your option)
- * any later version.
+ * EmuFlight is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
  *
- * Cleanflight and Betaflight are distributed in the hope that it will be useful,
+ * EmuFlight is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- * See the GNU General Public License for more details.
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this software.
- *
- * If not, see <http://www.gnu.org/licenses/>.
+ * along with EmuFlight.  If not, see <http://www.gnu.org/licenses/>.
  */
 
 #include <stdint.h>
@@ -80,7 +77,7 @@ static void tick(uint16_t deciVolt)
     simulatedMillis = nowUs / 1000;
     batteryUpdateVoltage(nowUs);
     if (++tickCount % ALERT_TICK_EVERY == 0) {
-        if (!(armingFlags & ARMED)) {
+        if (!(armingFlags & ARMED)) { // same guard as taskBatteryAlerts() in fc_tasks.c
             batteryUpdatePresence();
         }
         batteryUpdateStates(nowUs);
@@ -311,6 +308,27 @@ TEST_F(BatteryPresenceTest, ForcedCellCountWins)
     run(5000, 168);
     EXPECT_EQ(3, getBatteryCellCount());
     EXPECT_EQ(0u, profileCallCount);
+}
+
+// Spec: BF 4.3 accepts |filtered - unfiltered| <= 0.2V (20 at 0.01V); EF counts in 0.1V.
+// A linear ramp makes the 0.29 Hz filter lag the raw reading by about 0.78 s times the slope.
+static void rampFromUsbVoltage(double deciVoltPerSecond)
+{
+    const unsigned ticks = (unsigned)((253.0 - 50.0) / (deciVoltPerSecond * VOLTAGE_TICK_US / 1e6));
+    for (unsigned i = 1; i <= ticks; i++) {
+        tick((uint16_t)(50.0 + deciVoltPerSecond * VOLTAGE_TICK_US / 1e6 * i));
+    }
+}
+
+// 3.6 units/s is a lag of about 0.28V, outside the window: no count from a lagging reading.
+TEST_F(BatteryPresenceTest, FilterLagOutsideWindowWaitsForStableReading)
+{
+    run(4000, 50);
+    rampFromUsbVoltage(3.6);
+    EXPECT_EQ(0, getBatteryCellCount());
+    EXPECT_EQ(0u, profileCallCount);
+    run(5000, 253);
+    EXPECT_EQ(6, getBatteryCellCount());
 }
 
 TEST_F(BatteryPresenceTest, UsbPowerOnlyIsNotABattery)
