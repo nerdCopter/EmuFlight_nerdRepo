@@ -895,11 +895,28 @@ uint8_t gnssGetMinSats(void) {
 #endif
 }
 
+// The GPS arming requirement when a rescue is configured: no minimum, a fix with enough satellites, a first arm already done, or the crash-flip switch
+bool gpsRescueArmingAllowed(bool crashFlipActive) {
+#ifdef USE_GPS_RESCUE
+    return !gpsRescueConfig()->minSats || (STATE(GPS_FIX) && gpsSol.numSat >= gnssGetMinSats()) || ARMING_FLAG(WAS_EVER_ARMED) || crashFlipActive;
+#else
+    UNUSED(crashFlipActive);
+    return true;
+#endif
+}
+
 static void updateGpsIndicator(timeUs_t currentTimeUs) {
     static uint32_t GPSLEDTime;
     if ((int32_t)(currentTimeUs - GPSLEDTime) >= 0 && STATE(GPS_FIX) && (gpsSol.numSat >= gnssGetMinSats())) {
         GPSLEDTime = currentTimeUs + 150000;
         LED1_TOGGLE;
+    }
+}
+
+// With gps_set_home_point_once off the home point is dropped between arms, with or without a fix.
+void GPS_drop_home_while_disarmed(void) {
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once) {
+        DISABLE_STATE(GPS_FIX_HOME);
     }
 }
 
@@ -953,6 +970,7 @@ void gpsUpdate(timeUs_t currentTimeUs) {
     if (sensors(SENSOR_GPS)) {
         updateGpsIndicator(currentTimeUs);
     }
+    GPS_drop_home_while_disarmed();
 #if defined(USE_GPS_RESCUE)
     if (gpsRescueIsConfigured()) {
         updateGPSRescueState();
@@ -2172,14 +2190,9 @@ static void GPS_calc_velocity(void) {
 }
 
 void onGpsNewData(void) {
-    // navigation updates need more than the fixed floor, whatever minimum the arming gate uses
-    if (!(STATE(GPS_FIX) && gpsSol.numSat > GPS_MIN_SAT_COUNT)) {
+    if (!STATE(GPS_FIX)) {
         return;
     }
-    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
-        DISABLE_STATE(GPS_FIX_HOME);
-    if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
-        GPS_reset_home_position();
     // Apply moving average filter to GPS data
 #if defined(GPS_FILTERING)
     GPS_filter_index = (GPS_filter_index + 1) % GPS_FILTER_VECTOR_LENGTH;
