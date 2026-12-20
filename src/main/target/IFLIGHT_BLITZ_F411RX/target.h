@@ -1,5 +1,5 @@
 /*
- * This file is part of EmuFlight. It is derived from Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * This is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General
@@ -85,7 +85,6 @@
 #define RX_SPI_INSTANCE SPI3
 #define RX_SPI_LED_INVERTED
 #define RX_CC2500_SPI_DISABLE_CHIP_DETECTION
-#define BINDPLUG_PIN PB2
 
 #define USE_I2C
 #define USE_I2C_DEVICE_1

@@ -1,5 +1,5 @@
 /*
- * This file is part of EmuFlight. It is derived from Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * This is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General
@@ -88,7 +88,6 @@
 #define RX_SPI_EXTI_PIN PC14
 #define RX_SPI_BIND_PIN PB2
 #define RX_SPI_LED_PIN PB9
-#define BINDPLUG_PIN PB2
 
 #define FLASH_CS_PIN PA14
 #define FLASH_SPI_INSTANCE SPI2
