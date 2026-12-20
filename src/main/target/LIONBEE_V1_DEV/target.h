@@ -131,27 +131,25 @@
 #define MAX7456_SPI_CS_PIN   PC14
 #define MAX7456_SPI_INSTANCE SPI3
 
-// --- ExpressLRS SPI receiver (SX1280 on SPI2): EF has no SX1280 or ExpressLRS driver
-// #define USE_RX_SPI
-// #define USE_RX_EXPRESSLRS
-// #define USE_RX_SX1280
-// #define USE_SPI_DEVICE_2
-// #define SPI2_SCK_PIN                    PB13
-// #define SPI2_SDI_PIN                   PB14
-// #define SPI2_SDO_PIN                   PB15
-// #define RX_SPI_INSTANCE                 SPI2
-// #define RX_SPI_CS_PIN                   PA8
-// #define RX_SPI_EXTI_PIN                 PB3
-// #define RX_SPI_BIND_PIN                 PH2
-// #define RX_SPI_LED_PIN                  PB9
-// #define RX_SPI_LED_INVERTED
-// #define RX_EXPRESSLRS_SPI_RESET_PIN     PH3
-// #define RX_EXPRESSLRS_SPI_BUSY_PIN      PA15
-// #define RX_EXPRESSLRS_TIMER_INSTANCE    TMR5
-// #define RX_SPI_DEFAULT_PROTOCOL         RX_SPI_EXPRESSLRS
-// #define DEFAULT_RX_FEATURE              FEATURE_RX_SPI
-#undef USE_RX_SPI
-#undef USE_RX_EXPRESSLRS
+// --- ExpressLRS SPI receiver (SX1280 on SPI2). Local test build only.
+#define USE_RX_SPI
+#define USE_RX_EXPRESSLRS
+#define USE_RX_SX1280
+#define USE_SPI_DEVICE_2
+#define SPI2_SCK_PIN         PB13
+#define SPI2_SDI_PIN         PB14
+#define SPI2_SDO_PIN         PB15
+#define RX_SPI_INSTANCE      SPI2
+#define RX_SPI_CS_PIN        PA8
+#define RX_SPI_EXTI_PIN      PB3
+#define RX_SPI_BIND_PIN      PH2
+#define RX_SPI_LED_PIN       PB9
+#define RX_SPI_LED_INVERTED
+#define RX_EXPRESSLRS_SPI_RESET_PIN     PH3
+#define RX_EXPRESSLRS_SPI_BUSY_PIN      PA15
+#define RX_EXPRESSLRS_TIMER_INSTANCE    TMR5
+#define RX_SPI_DEFAULT_PROTOCOL         RX_SPI_EXPRESSLRS
+#define DEFAULT_RX_FEATURE              FEATURE_RX_SPI
 
 // --- I2C2: DPS310 baro, QMC5883 compass
 #define USE_I2C

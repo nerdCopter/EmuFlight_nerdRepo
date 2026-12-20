@@ -20,6 +20,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "platform.h"
 
@@ -29,6 +30,8 @@
 #include "io/ledstrip.h"
 #include "io/serial.h"
 #include "io/vtx.h"
+
+#include "pg/rx_spi_expresslrs.h"
 
 #include "drivers/vtx_rtc6705.h"
 
@@ -61,6 +64,11 @@ void targetConfiguration(void)
     vtxSettingsConfigMutable()->band = 4;
     vtxSettingsConfigMutable()->channel = 4;
     vtxSettingsConfigMutable()->freq = 5800;
+#endif
+#ifdef USE_RX_EXPRESSLRS
+    // Local test build: UID of the binding phrase "nerdCopter".
+    static const uint8_t uid[] = { 0x36, 0xa4, 0x7e, 0x30, 0x14, 0xd4 };
+    memcpy(rxExpressLrsSpiConfigMutable()->UID, uid, sizeof(uid));
 #endif
     // Not supported: the reference VTX table (5 bands, 8 channels). EF has no VTX table.
 }

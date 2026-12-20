@@ -57,6 +57,9 @@
 #include "config/feature.h"
 
 #include "fc/fc_init.h"
+#include "fc/runtime_config.h"
+
+#include "io/osd.h"
 
 #include "pg/pg.h"
 #include "pg/pg_ids.h"
@@ -567,10 +570,8 @@ static uint32_t lastRcPacketMs = 0;  // when an RC payload last passed the conne
 // dropping LOCKED -> TENTATIVE and a lost connection count still at zero has
 // taken, and these are what identify it.
 //
-// Reported in DEBUG_RX_EXPRESSLRS_PHASELOCK slots 4..7 rather than the slots
-// above, so that a resync can be read against the phase offset and timer
-// frequency offset in slots 0..3 that preceded it: a counter drifting away a
-// tick at a time and a counter jumping in one step have different causes.
+// Not reported in the debug values: EF has 4 of them, and these need slots 4..7.
+// Read them with a debugger.
 #define ELRS_RESYNC_WAS_DISCONNECTED  (1 << 0)
 #define ELRS_RESYNC_NONCE_MISMATCH    (1 << 1)
 #define ELRS_RESYNC_FHSS_MISMATCH     (1 << 2)
@@ -1048,6 +1049,7 @@ bool expressLrsSpiInit(const struct rxSpiConfig_s *rxConfig, struct rxRuntimeCon
     if (rssiSource == RSSI_SOURCE_NONE) {
         rssiSource = RSSI_SOURCE_RX_PROTOCOL;
     }
+    setCrsfRssi(true); // show the CRSF link elements in the OSD, as a serial CRSF receiver does
 
     if (rxExpressLrsSpiConfig()->UID[0] || rxExpressLrsSpiConfig()->UID[1]
         || rxExpressLrsSpiConfig()->UID[2] || rxExpressLrsSpiConfig()->UID[3]
@@ -1136,7 +1138,8 @@ static void handleConfigUpdate(const uint32_t timeStampMs)
 {
     if ((timeStampMs - receiver.configCheckedAtMs) > ELRS_CONFIG_CHECK_MS) {
         receiver.configCheckedAtMs = timeStampMs;
-        if (receiver.configChanged) {
+        // The flash write stalls the CPU and drops the link, so it waits for disarm
+        if (receiver.configChanged && !ARMING_FLAG(ARMED)) {
             saveConfigAndNotify();
             receiver.initializeReceiverPending = true;
             receiver.configChanged = false;
@@ -1162,6 +1165,10 @@ static void handleLinkStatsUpdate(const uint32_t timeStampMs)
             setRsnr(receiver.rsnrFiltered);
 #endif
             CRSFsetLQ(receiver.uplinkLQ);
+            // The OSD link elements read these: RSSI as a positive dBm magnitude, SNR as a signed byte
+            CRSFsetRSSI(constrain(-receiver.rssiFiltered, 0, UINT8_MAX));
+            CRSFsetSnR((uint8_t)(int8_t)(receiver.snr / 4));
+            CRSFsetTXPower(txPower);
 #ifdef USE_RX_LINK_UPLINK_POWER
             rxSetUplinkTxPwrMw(txPowerIndexToValue(txPower));
 #endif
@@ -1249,9 +1256,9 @@ rx_spi_received_e expressLrsDataReceived(uint8_t *payloadBuffer)
     handleConfigUpdate(timeStampMs);
     handleLinkStatsUpdate(timeStampMs);
 
-    DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 0, lostConnectionCounter);  //!< Lost Connection Count
-    DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 1, receiver.rssiFiltered);  //!< Filtered RSSI [unit:dBm]
-    DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 2, receiver.snr / 4);       //!< SNR [unit:dB]
+    DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 0, receiver.connectionState | (receiver.timerState << 8));  //!< Connection State | Timer State << 8
+    DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 1, lostConnectionReason);   //!< Last Lost Connection Reason [enum:lostConnectionReason_e]
+    DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 2, constrain(cmp32(timeStampMs, lastRcPacketMs), 0, 30000));  //!< RC Payload Age [unit:ms]
     DEBUG_SET(DEBUG_RX_EXPRESSLRS_SPI, 3, receiver.uplinkLQ);      //!< Uplink Link Quality [unit:%]
 
     receiver.inBindingMode ? rxSpiLedBlinkBind() : rxSpiLedBlinkRxLoss(rfPacketStatus);
