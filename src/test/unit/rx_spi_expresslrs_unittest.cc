@@ -479,7 +479,6 @@ extern "C" {
     void IOLo(IO_t ) {}
 
     void saveConfigAndNotify(void) {}
-    uint8_t armingFlags = 0;
     void CRSFsetRSSI(uint8_t) {}
     void CRSFsetSnR(uint16_t) {}
     void CRSFsetTXPower(uint16_t) {}
@@ -569,4 +568,13 @@ extern "C" {
     void meanAccumulatorAdd(meanAccumulator_t * , const int8_t ) {};
     int8_t meanAccumulatorCalc(meanAccumulator_t * , const int8_t defaultValue) { return defaultValue; };
     void meanAccumulatorInit(meanAccumulator_t * ) {};
+}
+
+extern "C" const rxExpressLrsSpiConfig_t pgResetTemplate_rxExpressLrsSpiConfig;
+
+TEST(ExpressLrsUidDefaultTest, NoBindingPhraseLeavesTheUidZero)
+{
+    for (int i = 0; i < 6; i++) {
+        EXPECT_EQ(0, pgResetTemplate_rxExpressLrsSpiConfig.UID[i]);
+    }
 }
