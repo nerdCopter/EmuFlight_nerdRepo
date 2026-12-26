@@ -190,7 +190,6 @@ bool beesignVtxInit(void) {
             vtxSettingsConfigMutable()->freq = VTX_SETTINGS_DEFAULT_FREQ;
         }
     }
-    // bsSetVTxUnlock();
     return true;
 }
 
