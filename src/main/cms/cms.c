@@ -167,7 +167,7 @@ static int8_t pageCount;         // Number of pages in the current menu
 static const OSD_Entry *pageTop; // First entry for the current page
 static uint8_t pageMaxRow;       // Max row in the current page
 
-// Upper limit of maxMenuItems (set only in cmsSetMaxMenuItems); the largest display port has 18 rows
+// Bounds of maxMenuItems (set only in cmsSetMaxMenuItems); the largest display port has 18 rows
 #define CMS_MAX_ROWS 24
 static uint8_t runtimeEntryFlags[CMS_MAX_ROWS]; // Per-row print flags of the current page
 
@@ -205,7 +205,8 @@ static const CMS_Menu menuErr = {
 #endif
 
 static void cmsSetMaxMenuItems(int items) {
-    maxMenuItems = MIN(items, CMS_MAX_ROWS);
+    // A display may report fewer rows than the menu frame needs, so items can be zero or negative
+    maxMenuItems = constrain(items, 1, CMS_MAX_ROWS);
 }
 
 static void cmsUpdateMaxRow(displayPort_t *instance) {
