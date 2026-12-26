@@ -890,18 +890,25 @@ const CMS_Menu cmsx_menuCopyProfile = {
 static uint8_t rxConfig_rc_smoothing_type;
 static uint8_t rxConfig_rc_smoothing_input_type;
 static uint8_t rxConfig_rc_smoothing_input_cutoff;
+static uint8_t rxConfig_rcInterpolation;
+static uint8_t rxConfig_rcInterpolationInterval;
 // Labels and counts come from the CLI lookup tables, set in onEnter.
 static OSD_TAB_t cmsx_rcSmoothingTypeTab = { &rxConfig_rc_smoothing_type, 0, NULL };
 static OSD_TAB_t cmsx_rcSmoothingInputTypeTab = { &rxConfig_rc_smoothing_input_type, 0, NULL };
+static OSD_TAB_t cmsx_rcInterpolationTab = { &rxConfig_rcInterpolation, 0, NULL };
 
 static long cmsx_menuRcSmoothing_onEnter(void) {
     rxConfig_rc_smoothing_type = rxConfig()->rc_smoothing_type;
     rxConfig_rc_smoothing_input_type = rxConfig()->rc_smoothing_input_type;
     rxConfig_rc_smoothing_input_cutoff = rxConfig()->rc_smoothing_input_cutoff;
+    rxConfig_rcInterpolation = rxConfig()->rcInterpolation;
+    rxConfig_rcInterpolationInterval = rxConfig()->rcInterpolationInterval;
     cmsx_rcSmoothingTypeTab.names = lookupTables[TABLE_RC_SMOOTHING_TYPE].values;
     cmsx_rcSmoothingTypeTab.max = lookupTables[TABLE_RC_SMOOTHING_TYPE].valueCount - 1;
     cmsx_rcSmoothingInputTypeTab.names = lookupTables[TABLE_RC_SMOOTHING_INPUT_TYPE].values;
     cmsx_rcSmoothingInputTypeTab.max = lookupTables[TABLE_RC_SMOOTHING_INPUT_TYPE].valueCount - 1;
+    cmsx_rcInterpolationTab.names = lookupTables[TABLE_RC_INTERPOLATION].values;
+    cmsx_rcInterpolationTab.max = lookupTables[TABLE_RC_INTERPOLATION].valueCount - 1;
     return 0;
 }
 
@@ -914,6 +921,8 @@ static long cmsx_menuRcSmoothing_onExit(const OSD_Entry *self) {
     rxConfigMutable()->rc_smoothing_type = rxConfig_rc_smoothing_type;
     rxConfigMutable()->rc_smoothing_input_type = rxConfig_rc_smoothing_input_type;
     rxConfigMutable()->rc_smoothing_input_cutoff = rxConfig_rc_smoothing_input_cutoff;
+    rxConfigMutable()->rcInterpolation = rxConfig_rcInterpolation;
+    rxConfigMutable()->rcInterpolationInterval = rxConfig_rcInterpolationInterval;
     return 0;
 }
 
@@ -924,6 +933,8 @@ static const OSD_Entry cmsx_menuRcSmoothingEntries[] = {
     { "TYPE",         OME_TAB,    NULL, &cmsx_rcSmoothingTypeTab, 0 },
     { "INPUT FILTER", OME_TAB,    NULL, &cmsx_rcSmoothingInputTypeTab, 0 },
     { "INPUT HZ 0=AUTO", OME_UINT8, NULL, &(const OSD_UINT8_t){ &rxConfig_rc_smoothing_input_cutoff, 0, 255, 1 }, 0 },
+    { "INTERP MODE",  OME_TAB,    NULL, &cmsx_rcInterpolationTab, 0 },
+    { "INTERP INT",   OME_UINT8, NULL, &(const OSD_UINT8_t){ &rxConfig_rcInterpolationInterval, RC_INTERP_INTERVAL_MIN, RC_INTERP_INTERVAL_MAX, 1 }, 0 },
 
     { "SAVE&REBOOT",  OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVEREBOOT, 0},
     { "EXIT",         OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT, 0},
