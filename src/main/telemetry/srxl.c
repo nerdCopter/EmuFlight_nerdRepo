@@ -466,8 +466,8 @@ void initSrxlTelemetry(void) {
     srxlTelemetryEnabled = srxlRxIsActive();
 
 #if defined(USE_CMS) && defined(USE_SPEKTRUM_CMS_TELEMETRY)
-    // The text display has no output without an active SRXL receiver, so a menu switched to it would be unreachable.
-    if (srxlTelemetryEnabled) {
+    // The text display has output only when the SRXL provider requests telemetry frames; a menu switched to it would be unreachable.
+    if (srxlTelemetryEnabled && srxlEnabled) {
         srxlDisplayportRegister();
     }
 #endif
