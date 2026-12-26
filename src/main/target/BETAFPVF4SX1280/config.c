@@ -41,10 +41,18 @@
 
 #include "io/beeper.h"
 #include "io/osd.h"
+#include "io/serial.h"
 #include "io/vtx.h"
 
 #include "pg/beeper.h"
 #include "pg/rx_spi_expresslrs.h"
+
+#include "config_helper.h"
+
+// SmartAudio VTX control on the single-wire soft serial pin.
+static targetSerialPortFunction_t targetSerialPortFunction[] = {
+    { SERIAL_PORT_SOFTSERIAL1, FUNCTION_VTX_SMARTAUDIO },
+};
 
 // Personal test defaults, applied after the factory values on a config reset.
 static void personalConfiguration(void)
@@ -87,8 +95,9 @@ static void personalConfiguration(void)
     }
 
 #ifdef USE_VTX_COMMON
-    vtxSettingsConfigMutable()->band = 1;
+    vtxSettingsConfigMutable()->band = 5;
     vtxSettingsConfigMutable()->channel = 8;
+    vtxSettingsConfigMutable()->freq = 5917;
 #endif
 
 #ifdef USE_OSD
@@ -100,18 +109,15 @@ static void personalConfiguration(void)
     osd->enabledWarnings &= ~((1 << OSD_WARNING_CORE_TEMPERATURE) | (1 << OSD_WARNING_DJI));
     osd->enabled_stats |= (1 << OSD_STAT_TIMER_1) | (1 << OSD_STAT_END_BATTERY);
     osd->rssi_alarm = 45;
-    osd->logo_on_arming = 1; // always show the logo
     osd->timers[OSD_TIMER_1] = 2562;
-    osd->item_pos[OSD_MAIN_BATT_VOLTAGE] = 2566;
-    osd->item_pos[OSD_RSSI_VALUE] = 2552;
-    osd->item_pos[OSD_CRSF_SNR] = 66;
-    osd->item_pos[OSD_CRSF_RSSI] = 98;
-    osd->item_pos[OSD_ITEM_TIMER_1] = 3591;
-    osd->item_pos[OSD_ITEM_TIMER_2] = 1063;
+    osd->item_pos[OSD_MAIN_BATT_VOLTAGE] = 2433;
+    osd->item_pos[OSD_RSSI_VALUE] = 2413;
+    osd->item_pos[OSD_ITEM_TIMER_1] = 2455;
+    osd->item_pos[OSD_ITEM_TIMER_2] = 406;
     osd->item_pos[OSD_REMAINING_TIME_ESTIMATE] = 386;
-    osd->item_pos[OSD_FLYMODE] = 3559;
-    osd->item_pos[OSD_THROTTLE_POS] = 2583;
-    osd->item_pos[OSD_VTX_CHANNEL] = 2086;
+    osd->item_pos[OSD_FLYMODE] = 2425;
+    osd->item_pos[OSD_THROTTLE_POS] = 2444;
+    osd->item_pos[OSD_VTX_CHANNEL] = 56;
     osd->item_pos[OSD_CROSSHAIRS] = 0;
     osd->item_pos[OSD_CURRENT_DRAW] = 341;
     osd->item_pos[OSD_MAH_DRAWN] = 386;
@@ -120,12 +126,12 @@ static void personalConfiguration(void)
     osd->item_pos[OSD_PITCH_PIDS] = 333;
     osd->item_pos[OSD_YAW_PIDS] = 365;
     osd->item_pos[OSD_POWER] = 88;
-    osd->item_pos[OSD_PIDRATE_PROFILE] = 2054;
-    osd->item_pos[OSD_WARNINGS] = 2419;
-    osd->item_pos[OSD_AVG_CELL_VOLTAGE] = 2534;
+    osd->item_pos[OSD_PIDRATE_PROFILE] = 2049;
+    osd->item_pos[OSD_WARNINGS] = 2313;
+    osd->item_pos[OSD_AVG_CELL_VOLTAGE] = 2401;
     osd->item_pos[OSD_MAIN_BATT_USAGE] = 384;
-    osd->item_pos[OSD_ESC_TMP] = 103;
-    osd->item_pos[OSD_CORE_TEMPERATURE] = 3079;
+    osd->item_pos[OSD_ESC_TMP] = 2104;
+    osd->item_pos[OSD_CORE_TEMPERATURE] = 2072;
 #endif
 
     pidProfile_t *pid = pidProfilesMutable(0);
@@ -158,6 +164,7 @@ void targetConfiguration(void)
     static const uint8_t uid[] = { 0x36, 0xa4, 0x7e, 0x30, 0x14, 0xd4 };
     memcpy(rxExpressLrsSpiConfigMutable()->UID, uid, sizeof(uid));
 #endif
+    targetSerialPortFunctionConfig(targetSerialPortFunction, ARRAYLEN(targetSerialPortFunction));
     personalConfiguration();
 }
 #endif
