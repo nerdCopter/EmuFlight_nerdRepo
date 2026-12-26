@@ -231,6 +231,27 @@ TEST_F(BeesignTest, ModeSendsDoNotUseTheChannelBudget)
     EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
+TEST_F(BeesignTest, RaceModeReportRearmsTheModeSends)
+{
+    deviceReports(BEESIGN_VTX_MODE_MANU, 7, 5725);
+    for (int i = 0; i < BEESIGN_RESEND_MAX; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    statusRequests = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, statusRequests);
+    EXPECT_EQ(BEESIGN_RESEND_MAX, modeSends);
+    // The VTX reaches race mode, then falls back to manual mode.
+    deviceReports(BEESIGN_VTX_MODE_RACE, 7, 5725);
+    uint8_t band = 0;
+    uint8_t channel = 0;
+    getBand(&band, &channel);
+    deviceReports(BEESIGN_VTX_MODE_MANU, 7, 5725);
+    modeSends = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, modeSends);
+}
+
 TEST_F(BeesignTest, InvalidBandAndChannelSendNothing)
 {
     deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
