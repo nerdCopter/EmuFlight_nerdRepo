@@ -2212,8 +2212,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         rxConfigMutable()->rx_max_usec = sbufReadU16(src);
         }
         if (sbufBytesRemaining(src) >= 4) {
-        rxConfigMutable()->rcInterpolation = sbufReadU8(src);
-        rxConfigMutable()->rcInterpolationInterval = sbufReadU8(src);
+        rxConfigMutable()->rcInterpolation = MIN(sbufReadU8(src), RC_SMOOTHING_MANUAL);
+        rxConfigMutable()->rcInterpolationInterval = constrain(sbufReadU8(src), RC_INTERP_INTERVAL_MIN, RC_INTERP_INTERVAL_MAX);
         rxConfigMutable()->airModeActivateThreshold = (sbufReadU16(src) - 1000) / 10;
         }
         if (sbufBytesRemaining(src) >= 6) {
