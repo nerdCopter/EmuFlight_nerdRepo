@@ -62,7 +62,9 @@ constexpr uint8_t R8_DEVICE_CHANNEL = 39;
 constexpr uint16_t R8_FREQ = 5917;
 constexpr uint8_t R8_BAND = 5;
 constexpr uint8_t A_BAND = 1;
+constexpr uint8_t CHANNEL_7 = 7;
 constexpr uint8_t CHANNEL_8 = 8;
+constexpr uint8_t R7_DEVICE_CHANNEL = 38;
 constexpr uint16_t NO_FREQUENCY = 0xFFFF;
 constexpr uint16_t R7_FREQ = 5880;
 constexpr int EXTRA_CALLS = 5;
@@ -84,8 +86,16 @@ bool getBand(uint8_t *band, uint8_t *channel)
     return captured->vTable->getBandAndChannel(captured, band, channel);
 }
 
+bool getFreq(uint16_t *freq)
+{
+    return captured->vTable->getFrequency(captured, freq);
+}
+
 void setBand(uint8_t band, uint8_t channel)
 {
+    // The shared loop calls the setter only with the pilot's own setting.
+    vtxSettingsConfig_System.band = band;
+    vtxSettingsConfig_System.channel = channel;
     captured->vTable->setBandAndChannel(captured, band, channel);
 }
 
@@ -250,6 +260,45 @@ TEST_F(BeesignTest, RaceModeReportRearmsTheModeSends)
     modeSends = 0;
     setBand(R8_BAND, CHANNEL_8);
     EXPECT_EQ(1, modeSends);
+}
+
+TEST_F(BeesignTest, PilotSettingChangeWithoutSetterRearmsTheLimit)
+{
+    // R8 never takes: the VTX stays tuned to R7.
+    deviceReports(BEESIGN_VTX_MODE_RACE, R7_DEVICE_CHANNEL, R7_FREQ);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+    // The pilot picks R7, which already matches, so the loop calls no setter.
+    vtxSettingsConfig_System.band = R8_BAND;
+    vtxSettingsConfig_System.channel = CHANNEL_7;
+    uint8_t band = 0;
+    uint8_t channel = 0;
+    getBand(&band, &channel);
+    // The pilot picks R8 again.
+    vtxSettingsConfig_System.channel = CHANNEL_8;
+    getBand(&band, &channel);
+    bandChannelSends = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, bandChannelSends);
+}
+
+TEST_F(BeesignTest, FrequencyReaderRearmsTheLimit)
+{
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+    // The frequency control path reads the status, never the band and channel.
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, R8_FREQ);
+    uint16_t freq = 0;
+    getFreq(&freq);
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    bandChannelSends = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, bandChannelSends);
 }
 
 TEST_F(BeesignTest, InvalidBandAndChannelSendNothing)

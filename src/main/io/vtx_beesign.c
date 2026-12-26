@@ -156,22 +156,42 @@ static void vtxBSSetFreq(vtxDevice_t *vtxDevice, uint16_t freq) {
     }
 }
 
-static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand, uint8_t *pChannel) {
-    if (!vtxBSIsReady(vtxDevice)) {
-        return false;
+// True when the VTX is in race mode and reports the table frequency of its channel.
+static bool bsDeviceTuned(uint8_t *pBand, uint8_t *pChannel) {
+    *pBand = BS_DEVICE_CHVAL_TO_BAND(bsDevice.channel) + 1;
+    *pChannel = BS_DEVICE_CHVAL_TO_CHANNEL(bsDevice.channel) + 1;
+    return bsDevice.mode == BEESIGN_VTX_MODE_RACE &&
+           bsDevice.freq == vtx58_Bandchan2Freq(*pBand, *pChannel);
+}
+
+// Re-arm the resend limits from state the setter never sees: a pilot setting that already
+// matches the VTX, and a status that shows the VTX tuned. Every getter calls this.
+static void bsRearmResends(void) {
+    const vtxSettingsConfig_t *settings = vtxSettingsConfig();
+    if (settings->band != 0 && (settings->band != bsResendBand || settings->channel != bsResendChannel)) {
+        bsResendBand = settings->band;
+        bsResendChannel = settings->channel;
+        bsResendCount = 0;
+        bsModeResendCount = 0;
     }
-    const uint8_t band = BS_DEVICE_CHVAL_TO_BAND(bsDevice.channel) + 1;
-    const uint8_t channel = BS_DEVICE_CHVAL_TO_CHANNEL(bsDevice.channel) + 1;
-    // The VTX can report a channel index while it transmits nothing (frequency 0xFFFF).
-    // Report band 0 unless the reported frequency is the table frequency of that channel.
-    const bool tuned = bsDevice.mode == BEESIGN_VTX_MODE_RACE &&
-                       bsDevice.freq == vtx58_Bandchan2Freq(band, channel);
-    if (tuned && band == bsResendBand && channel == bsResendChannel) {
+    uint8_t band, channel;
+    if (bsDeviceTuned(&band, &channel) && band == bsResendBand && channel == bsResendChannel) {
         bsResendCount = 0;
     }
     if (bsDevice.mode == BEESIGN_VTX_MODE_RACE) {
         bsModeResendCount = 0;
     }
+}
+
+static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand, uint8_t *pChannel) {
+    if (!vtxBSIsReady(vtxDevice)) {
+        return false;
+    }
+    bsRearmResends();
+    // The VTX can report a channel index while it transmits nothing (frequency 0xFFFF).
+    // Report band 0 unless the reported frequency is the table frequency of that channel.
+    uint8_t band, channel;
+    const bool tuned = bsDeviceTuned(&band, &channel);
     *pBand = tuned ? band : 0;
     *pChannel = channel;
     return true;
@@ -201,6 +221,7 @@ static bool vtxBSGetFreq(const vtxDevice_t *vtxDevice, uint16_t *pFreq) {
     if (!vtxBSIsReady(vtxDevice)) {
         return false;
     }
+    bsRearmResends();
     // // if not in user-freq mode then convert band/chan to frequency
     *pFreq = bsDevice.freq;
     return true;
