@@ -2234,7 +2234,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         // Added in MSP API 1.40
         rxConfigMutable()->rcInterpolationChannels = sbufReadU8(src);
 #if defined(USE_RC_SMOOTHING_FILTER)
-        rxConfigMutable()->rc_smoothing_type = sbufReadU8(src);
+        rxConfigMutable()->rc_smoothing_type = MIN(sbufReadU8(src), RC_SMOOTHING_TYPE_FILTER);
         rxConfigMutable()->rc_smoothing_input_cutoff = sbufReadU8(src);
         sbufReadU8(src); // was rc_smoothing_derivative_cutoff
         rxConfigMutable()->rc_smoothing_input_type = MIN(sbufReadU8(src), RC_SMOOTHING_INPUT_PT3);
