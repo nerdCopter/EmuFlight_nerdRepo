@@ -123,6 +123,9 @@ static uint8_t BSProcessResponse(uint8_t type, uint8_t *pRcvFrame) {
         if (BEESIGN_PKT_TYPE(pRcvFrame) == (type | BEESIGN_TYPE_MASK_FM)) {
             switch (BEESIGN_PKT_TYPE(pRcvFrame)) {
             case BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM:
+                if (BEESIGN_PKT_LEN(pRcvFrame) < BEESIGN_STATUS_PAYLOAD_LEN) {
+                    break;   // a short payload would leave stale bytes in the status
+                }
                 bsDevice.channel = BEESIGN_PKT_DATA(pRcvFrame, 0);
                 bsDevice.freq = (uint16_t)BEESIGN_PKT_DATA(pRcvFrame, 2) + (BEESIGN_PKT_DATA(pRcvFrame, 1) << 8);
                 bsDevice.power = BEESIGN_PKT_DATA(pRcvFrame, 3) + 1;
