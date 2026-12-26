@@ -131,10 +131,7 @@ static uint8_t BSProcessResponse(uint8_t type, uint8_t *pRcvFrame) {
                 DEBUG_SET(DEBUG_BEESIGN, 1, bsDevice.channel);
                 DEBUG_SET(DEBUG_BEESIGN, 2, bsDevice.freq);
                 DEBUG_SET(DEBUG_BEESIGN, 3, bsDevice.power);
-                if (bsDevice.version == 0) {
-                    bsDevice.version = 1;
-                    bsSetVTxUnlock();
-                }
+                bsDevice.version = 1;
                 break;
             case BEESIGN_O_GET_STATUS | BEESIGN_TYPE_MASK_FM:
                 break;

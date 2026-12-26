@@ -92,11 +92,25 @@ static bool vtxBSIsReady(const vtxDevice_t *vtxDevice) {
     return vtxDevice != NULL && !(bsDevice.version == 0);
 }
 
+static uint8_t bsResendCount;
+static uint8_t bsResendBand;
+static uint8_t bsResendChannel;
+
 static void vtxBSSetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t channel) {
     UNUSED(vtxDevice);
     if (!bsValidateBandAndChannel(band, channel)) {
         return;
     }
+    if (band != bsResendBand || channel != bsResendChannel) {
+        bsResendBand = band;
+        bsResendChannel = channel;
+        bsResendCount = 0;
+    }
+    // A channel the VTX never takes must not cause a send and a VTX save every loop pass.
+    if (bsResendCount >= BEESIGN_RESEND_MAX) {
+        return;
+    }
+    bsResendCount++;
     // The VTX ignores band/channel outside race mode; the channel follows on a later update.
     if (bsDevice.mode != BEESIGN_VTX_MODE_RACE) {
         bsSetVtxMode(BEESIGN_VTX_MODE_RACE);
@@ -137,10 +151,17 @@ static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand,
     if (!vtxBSIsReady(vtxDevice)) {
         return false;
     }
-    // if in user-freq mode then report band as zero
-    *pBand = (bsDevice.mode == BEESIGN_VTX_MODE_RACE) ?
-             (BS_DEVICE_CHVAL_TO_BAND(bsDevice.channel) + 1) : 0;
-    *pChannel = BS_DEVICE_CHVAL_TO_CHANNEL(bsDevice.channel) + 1;
+    const uint8_t band = BS_DEVICE_CHVAL_TO_BAND(bsDevice.channel) + 1;
+    const uint8_t channel = BS_DEVICE_CHVAL_TO_CHANNEL(bsDevice.channel) + 1;
+    // The VTX can report a channel index while it transmits nothing (frequency 0xFFFF).
+    // Report band 0 unless the reported frequency is the table frequency of that channel.
+    const bool tuned = bsDevice.mode == BEESIGN_VTX_MODE_RACE &&
+                       bsDevice.freq == vtx58_Bandchan2Freq(band, channel);
+    if (tuned) {
+        bsResendCount = 0;
+    }
+    *pBand = tuned ? band : 0;
+    *pChannel = channel;
     return true;
 }
 
