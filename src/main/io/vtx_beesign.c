@@ -108,6 +108,7 @@ static void vtxBSSetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t
     }
     // A channel the VTX never takes must not cause a send and a VTX save every loop pass.
     if (bsResendCount >= BEESIGN_RESEND_MAX) {
+        bsGetVtxState();   // keep reading the status so a late success is seen
         return;
     }
     bsResendCount++;
@@ -157,7 +158,7 @@ static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand,
     // Report band 0 unless the reported frequency is the table frequency of that channel.
     const bool tuned = bsDevice.mode == BEESIGN_VTX_MODE_RACE &&
                        bsDevice.freq == vtx58_Bandchan2Freq(band, channel);
-    if (tuned) {
+    if (tuned && band == bsResendBand && channel == bsResendChannel) {
         bsResendCount = 0;
     }
     *pBand = tuned ? band : 0;

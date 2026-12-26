@@ -31,13 +31,13 @@ extern "C" {
     #include "io/vtx_beesign.h"
     #include "io/vtx_string.h"
 
-    beeSignDevice_t bsDevice;
+    beeSignDevice_t bsDevice = {};
 
-    static vtxDevice_t *captured;
-    static int bandChannelSends;
-    static int modeSends;
+    static vtxDevice_t *captured = nullptr;
+    static int bandChannelSends = 0;
+    static int modeSends = 0;
 
-    vtxSettingsConfig_t vtxSettingsConfig_System;
+    vtxSettingsConfig_t vtxSettingsConfig_System = {};
     void vtxCommonSetDevice(vtxDevice_t *vtxDevice) { captured = vtxDevice; }
     bool checkBeesignSerialPort(void) { return true; }
     bool bsValidateBandAndChannel(uint8_t band, uint8_t channel) {
@@ -47,6 +47,8 @@ extern "C" {
     void bsSetBandAndChannel(uint8_t, uint8_t) { bandChannelSends++; }
     void bsSetVtxMode(uint8_t) { modeSends++; }
     void bsSetPower(uint8_t) {}
+    static int statusRequests = 0;
+    void bsGetVtxState(void) { statusRequests++; }
 }
 
 #include "unittest_macros.h"
@@ -58,6 +60,16 @@ namespace {
 
 constexpr uint8_t R8_DEVICE_CHANNEL = 39;
 constexpr uint16_t R8_FREQ = 5917;
+constexpr uint8_t R8_BAND = 5;
+constexpr uint8_t A_BAND = 1;
+constexpr uint8_t CHANNEL_8 = 8;
+constexpr uint16_t NO_FREQUENCY = 0xFFFF;
+constexpr uint16_t R7_FREQ = 5880;
+constexpr int EXTRA_CALLS = 5;
+constexpr uint8_t INVALID_BAND_LOW = BEESIGN_MIN_BAND - 1;
+constexpr uint8_t INVALID_BAND_HIGH = BEESIGN_MAX_BAND + 1;
+constexpr uint8_t INVALID_CHANNEL_LOW = BEESIGN_MIN_CHANNEL - 1;
+constexpr uint8_t INVALID_CHANNEL_HIGH = BEESIGN_MAX_CHANNEL + 1;
 
 void deviceReports(uint8_t mode, uint8_t channel, uint16_t freq)
 {
@@ -88,7 +100,8 @@ protected:
         ASSERT_NE(captured, nullptr);
         // A tuned report clears the resend counter left by an earlier test.
         deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, R8_FREQ);
-        uint8_t band, channel;
+        uint8_t band = 0;
+        uint8_t channel = 0;
         getBand(&band, &channel);
         bandChannelSends = 0;
         modeSends = 0;
@@ -99,25 +112,28 @@ protected:
 
 TEST_F(BeesignTest, ReportsBandWhenFrequencyMatchesTable)
 {
-    uint8_t band = 0, channel = 0;
+    uint8_t band = 0;
+    uint8_t channel = 0;
     ASSERT_TRUE(getBand(&band, &channel));
-    EXPECT_EQ(5, band);
-    EXPECT_EQ(8, channel);
+    EXPECT_EQ(R8_BAND, band);
+    EXPECT_EQ(CHANNEL_8, channel);
 }
 
 TEST_F(BeesignTest, ReportsNoBandWhenChannelIndexHasInvalidFrequency)
 {
     // Hardware status seen with no video: channel 39, frequency 0xFFFF.
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 0xFFFF);
-    uint8_t band = 9, channel = 0;
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    uint8_t band = 9;
+    uint8_t channel = 0;
     ASSERT_TRUE(getBand(&band, &channel));
     EXPECT_EQ(0, band);
 }
 
 TEST_F(BeesignTest, ReportsNoBandWhenFrequencyIsAnotherChannel)
 {
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 5880);
-    uint8_t band = 9, channel = 0;
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, R7_FREQ);
+    uint8_t band = 9;
+    uint8_t channel = 0;
     ASSERT_TRUE(getBand(&band, &channel));
     EXPECT_EQ(0, band);
 }
@@ -125,61 +141,87 @@ TEST_F(BeesignTest, ReportsNoBandWhenFrequencyIsAnotherChannel)
 TEST_F(BeesignTest, ReportsNoBandOutsideRaceMode)
 {
     deviceReports(BEESIGN_VTX_MODE_MANU, R8_DEVICE_CHANNEL, R8_FREQ);
-    uint8_t band = 9, channel = 0;
+    uint8_t band = 9;
+    uint8_t channel = 0;
     ASSERT_TRUE(getBand(&band, &channel));
     EXPECT_EQ(0, band);
 }
 
 TEST_F(BeesignTest, ResendsTheUserChannelUpToTheLimitThenStops)
 {
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 0xFFFF);
-    for (int i = 0; i < BEESIGN_RESEND_MAX + 5; i++) {
-        setBand(5, 8);
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
     }
     EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
 TEST_F(BeesignTest, TunedReportRearmsTheResend)
 {
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 0xFFFF);
-    for (int i = 0; i < BEESIGN_RESEND_MAX + 2; i++) {
-        setBand(5, 8);
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
     }
     deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, R8_FREQ);
-    uint8_t band, channel;
+    uint8_t band = 0;
+    uint8_t channel = 0;
     getBand(&band, &channel);
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 0xFFFF);
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
     bandChannelSends = 0;
-    setBand(5, 8);
+    setBand(R8_BAND, CHANNEL_8);
     EXPECT_EQ(1, bandChannelSends);
+}
+
+TEST_F(BeesignTest, TunedReportForAnotherChannelKeepsTheLimit)
+{
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, R8_FREQ);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        uint8_t band = 0;
+        uint8_t channel = 0;
+        getBand(&band, &channel);
+        setBand(A_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+}
+
+TEST_F(BeesignTest, StatusIsRequestedAfterTheLimit)
+{
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    for (int i = 0; i < BEESIGN_RESEND_MAX; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    statusRequests = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, statusRequests);
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
 TEST_F(BeesignTest, ChangedChannelRearmsTheResend)
 {
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 0xFFFF);
-    for (int i = 0; i < BEESIGN_RESEND_MAX + 2; i++) {
-        setBand(5, 8);
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
     }
     bandChannelSends = 0;
-    setBand(1, 8);
+    setBand(A_BAND, CHANNEL_8);
     EXPECT_EQ(1, bandChannelSends);
 }
 
 TEST_F(BeesignTest, SendsRaceModeBeforeChannelOutsideRaceMode)
 {
     deviceReports(BEESIGN_VTX_MODE_MANU, 7, 5725);
-    setBand(5, 8);
+    setBand(R8_BAND, CHANNEL_8);
     EXPECT_EQ(1, modeSends);
     EXPECT_EQ(0, bandChannelSends);
 }
 
 TEST_F(BeesignTest, InvalidBandAndChannelSendNothing)
 {
-    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, 0xFFFF);
-    setBand(0, 8);
-    setBand(6, 8);
-    setBand(5, 0);
-    setBand(5, 9);
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    setBand(INVALID_BAND_LOW, CHANNEL_8);
+    setBand(INVALID_BAND_HIGH, CHANNEL_8);
+    setBand(R8_BAND, INVALID_CHANNEL_LOW);
+    setBand(R8_BAND, INVALID_CHANNEL_HIGH);
     EXPECT_EQ(0, bandChannelSends);
     EXPECT_EQ(0, modeSends);
 }
