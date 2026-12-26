@@ -93,6 +93,7 @@ static bool vtxBSIsReady(const vtxDevice_t *vtxDevice) {
 }
 
 static uint8_t bsResendCount;
+static uint8_t bsModeResendCount;
 static uint8_t bsResendBand;
 static uint8_t bsResendChannel;
 
@@ -105,18 +106,25 @@ static void vtxBSSetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t
         bsResendBand = band;
         bsResendChannel = channel;
         bsResendCount = 0;
+        bsModeResendCount = 0;
     }
-    // A channel the VTX never takes must not cause a send and a VTX save every loop pass.
+    // The VTX ignores band/channel outside race mode; the channel follows on a later update.
+    // Mode and channel sends have separate limits: a VTX the loop cannot tune must not cause
+    // a send and a VTX save every loop pass.
+    if (bsDevice.mode != BEESIGN_VTX_MODE_RACE) {
+        if (bsModeResendCount < BEESIGN_RESEND_MAX) {
+            bsModeResendCount++;
+            bsSetVtxMode(BEESIGN_VTX_MODE_RACE);
+        } else {
+            bsGetVtxState();   // keep reading the status so a late success is seen
+        }
+        return;
+    }
     if (bsResendCount >= BEESIGN_RESEND_MAX) {
-        bsGetVtxState();   // keep reading the status so a late success is seen
+        bsGetVtxState();
         return;
     }
     bsResendCount++;
-    // The VTX ignores band/channel outside race mode; the channel follows on a later update.
-    if (bsDevice.mode != BEESIGN_VTX_MODE_RACE) {
-        bsSetVtxMode(BEESIGN_VTX_MODE_RACE);
-        return;
-    }
     bsSetBandAndChannel(band - 1, channel - 1);
 }
 
@@ -160,6 +168,9 @@ static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand,
                        bsDevice.freq == vtx58_Bandchan2Freq(band, channel);
     if (tuned && band == bsResendBand && channel == bsResendChannel) {
         bsResendCount = 0;
+    }
+    if (bsDevice.mode == BEESIGN_VTX_MODE_RACE) {
+        bsModeResendCount = 0;
     }
     *pBand = tuned ? band : 0;
     *pChannel = channel;

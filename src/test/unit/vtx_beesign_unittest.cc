@@ -98,13 +98,15 @@ protected:
         captured = nullptr;
         beesignVtxInit();
         ASSERT_NE(captured, nullptr);
-        // A tuned report clears the resend counter left by an earlier test.
+        // Make R8 the resend target, then a tuned R8 report clears both counters.
         deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, R8_FREQ);
+        setBand(R8_BAND, CHANNEL_8);
         uint8_t band = 0;
         uint8_t channel = 0;
         getBand(&band, &channel);
         bandChannelSends = 0;
         modeSends = 0;
+        statusRequests = 0;
     }
 };
 
@@ -213,6 +215,20 @@ TEST_F(BeesignTest, SendsRaceModeBeforeChannelOutsideRaceMode)
     setBand(R8_BAND, CHANNEL_8);
     EXPECT_EQ(1, modeSends);
     EXPECT_EQ(0, bandChannelSends);
+}
+
+TEST_F(BeesignTest, ModeSendsDoNotUseTheChannelBudget)
+{
+    deviceReports(BEESIGN_VTX_MODE_MANU, 7, 5725);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, modeSends);
+    deviceReports(BEESIGN_VTX_MODE_RACE, 7, 5725);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
 TEST_F(BeesignTest, InvalidBandAndChannelSendNothing)
