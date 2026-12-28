@@ -39,6 +39,7 @@
 #include "fc/runtime_config.h"
 
 #include "io/vtx.h"
+#include "io/vtx_control.h"
 #include "io/vtx_rtc6705.h"
 #include "io/vtx_string.h"
 
@@ -143,8 +144,10 @@ static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, ui
 }
 
 static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
-    // The common setter accepts an index equal to the power count; valid indexes end one below it.
-    if (index >= VTX_RTC6705_POWER_COUNT) {
+    // The common setter accepts an index equal to the power count and a stored setting can hold a higher one: the highest level applies.
+    index = MIN(index, VTX_RTC6705_POWER_COUNT - 1);
+    // Index 0 is the lowest level where it cannot switch the chip off. A request for the level in use changes nothing and writes no register.
+    if (MAX(index, VTX_RTC6705_MIN_POWER) == vtxDevice->powerIndex) {
         return;
     }
 #ifdef RTC6705_POWER_PIN
@@ -156,7 +159,8 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #endif
 #ifdef USE_VTX_RTC6705_SOFTSPI
     // A soft-SPI register write busy-waits about 51 ms, which stalls the gyro and PID task in flight.
-    // With low power on disarm the loop writes the flight power from the ground power once after arming: that write passes.
+    // With low power on disarm the loop writes the flight power from the ground power once after arming: only that write passes.
+    // When the flight power equals the ground power, no arming write exists and every armed request is an aux change.
     // Only a power off through the power pin writes no register while armed, so only that request is not held back.
     // Without the pin, index 0 is the lowest level and writes the register.
 #ifdef RTC6705_POWER_PIN
@@ -164,7 +168,7 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #else
     const bool writesNoRegister = false;
 #endif
-    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER)) {
+    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER || index != MIN(vtxGetArmingPower(), VTX_RTC6705_POWER_COUNT - 1))) {
         return;
     }
 #endif
@@ -202,12 +206,6 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
         }
     }
 #else
-#if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
-    // Valid levels are 0 to VTX_RTC6705_POWER_COUNT - 1.
-    if (index >= VTX_RTC6705_POWER_COUNT) {
-        return;
-    }
-#endif
     vtxDevice->powerIndex = MAX(index, VTX_RTC6705_MIN_POWER);
     rtc6705SetRFPower(index);
 #endif
