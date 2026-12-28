@@ -31,6 +31,7 @@
 #include "common/utils.h"
 
 #include "drivers/pwm_output.h"
+#include "drivers/vtx_common.h"
 
 #include "fc/controlrate_profile.h"
 #include "fc/rc_controls.h"
@@ -98,6 +99,8 @@ static void personalConfiguration(void)
     vtxSettingsConfigMutable()->band = 5;
     vtxSettingsConfigMutable()->channel = 8;
     vtxSettingsConfigMutable()->freq = 5917;
+    vtxSettingsConfigMutable()->power = VTX_SETTINGS_DEFAULT_POWER;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 1;
 #endif
 
 #ifdef USE_OSD
