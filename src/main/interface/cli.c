@@ -192,6 +192,9 @@ STATIC_ASSERT(__alignof__(cliWriteBuffer) >= __alignof__(bufWriter_t), cli_write
 static char cliBuffer[CLI_IN_BUFFER_SIZE];
 static uint32_t bufferIndex = 0;
 
+static uint32_t cliSleepUntilMs;
+static bool cliSleepActive = false;
+
 static bool configIsInCopy = false;
 
 #define CURRENT_PROFILE_INDEX -1
@@ -452,6 +455,9 @@ static void printValuePointer(const clivalue_t *var, const void *valuePointer, b
         case VAR_UINT32:
             value = *(uint32_t *)valuePointer;
             break;
+        case VAR_INT32:
+            value = *(int32_t *)valuePointer;
+            break;
         }
         switch (var->type & VALUE_MODE_MASK) {
         case MODE_DIRECT:
@@ -501,6 +507,9 @@ static bool valuePtrEqualsDefault(const clivalue_t *var, const void *ptr, const 
         case VAR_UINT32:
             result = result && (((uint32_t *)ptr)[i] & mask) == (((uint32_t *)ptrDefault)[i] & mask);
             break;
+        case VAR_INT32:
+            result = result && ((int32_t *)ptr)[i] == ((int32_t *)ptrDefault)[i];
+            break;
         }
     }
     for (int i = 0; i < elementCount; i++) {
@@ -514,6 +523,9 @@ static bool valuePtrEqualsDefault(const clivalue_t *var, const void *ptr, const 
         case VAR_UINT16:
         case VAR_INT16:
             result = result && ((int16_t *)ptr)[i] == ((int16_t *)ptrDefault)[i];
+            break;
+        case VAR_INT32:
+            result = result && ((int32_t *)ptr)[i] == ((int32_t *)ptrDefault)[i];
             break;
         }
     }
@@ -672,6 +684,9 @@ static void cliSetVar(const clivalue_t *var, const int16_t value) {
         case VAR_UINT16:
         case VAR_INT16:
             *(int16_t *)ptr = value;
+            break;
+        case VAR_INT32:
+            *(int32_t *)ptr = value;
             break;
         }
     }
@@ -3292,7 +3307,7 @@ static const char * valueSectionMask[] = {
 };
 
 static const char * valueTypeMask[] = {
-    "UINT8", "INT8", "UINT16", "INT16"
+    "UINT8", "INT8", "UINT16", "INT16", "UINT32", "INT16" // INT32 reports as INT16 to keep the client type set
 };
 
 static const char * valueModeMask[] = {
@@ -3685,6 +3700,13 @@ static void cliStatus(char *cmdline) {
 #endif
 #endif /* USE_SENSOR_NAMES */
     cliPrintLinefeed();
+#ifdef USE_OSD
+    const char *osdChipName = osdGetChipName();
+    const bool osdMsp = osdIsMspDisplayPort();
+    if (osdChipName || osdMsp) {
+        cliPrintLinef("OSD: %s%s%s", osdChipName ? osdChipName : "", (osdChipName && osdMsp) ? " " : "", osdMsp ? "MSP" : "");
+    }
+#endif
 #ifdef USE_SDCARD
     cliSdInfo(NULL);
 #endif
@@ -3720,6 +3742,34 @@ static void cliStatus(char *cmdline) {
         const int bitpos = ffs(flags) - 1;
         flags &= ~(1 << bitpos);
         cliPrintf(" %s", armingDisableFlagNames[bitpos]);
+    }
+    cliPrintLinefeed();
+}
+
+// Stops input parsing only. The scheduler keeps running, so task and debug values keep updating.
+STATIC_UNIT_TESTED void cliSleep(char *cmdline) {
+    char *end;
+    const long seconds = strtol(cmdline, &end, 10);
+    if (end == cmdline || *end != '\0' || seconds < CLI_SLEEP_SECONDS_MIN || seconds > CLI_SLEEP_SECONDS_MAX) {
+        cliPrintErrorLinef("sleep <%d-%d> seconds", CLI_SLEEP_SECONDS_MIN, CLI_SLEEP_SECONDS_MAX);
+        return;
+    }
+    cliSleepUntilMs = millis() + (uint32_t)seconds * 1000;
+    cliSleepActive = true;
+}
+
+STATIC_UNIT_TESTED bool cliIsSleeping(void) {
+    if (cliSleepActive && (int32_t)(millis() - cliSleepUntilMs) >= 0) {
+        cliSleepActive = false;
+    }
+    return cliSleepActive;
+}
+
+static void cliDebug(char *cmdline) {
+    UNUSED(cmdline);
+    cliPrintf("debug_mode=%s debug[0..%d]=", debugModeNames[debugMode], DEBUG16_VALUE_COUNT - 1);
+    for (int i = 0; i < DEBUG16_VALUE_COUNT; i++) {
+        cliPrintf("%s%d", i ? " " : "", debug[i]);
     }
     cliPrintLinefeed();
 }
@@ -3908,6 +3958,7 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_BARO
     DEFS( OWNER_BARO_CS,       PG_BAROMETER_CONFIG, barometerConfig_t, baro_spi_csn ),
+    DEFS( OWNER_BARO_EXTI,     PG_BAROMETER_CONFIG, barometerConfig_t, baro_eoc_tag ),
 #endif
 #ifdef USE_MAG
     DEFS( OWNER_COMPASS_CS,    PG_COMPASS_CONFIG, compassConfig_t, mag_spi_csn ),
@@ -5131,6 +5182,7 @@ const clicmd_t cmdTable[] = {
 #ifdef USE_LED_STRIP
     CLI_COMMAND_DEF("color", "configure colors", NULL, cliColor),
 #endif
+    CLI_COMMAND_DEF("debug", "show debug_mode and debug values", NULL, cliDebug),
     CLI_COMMAND_DEF("defaults", "reset to defaults and reboot", "[nosave]", cliDefaults),
     CLI_COMMAND_DEF("diff", "list configuration changes from default", "[master|profile|rates|all] {defaults}", cliDiff),
 #ifdef USE_RESOURCE_MGMT
@@ -5237,6 +5289,7 @@ const clicmd_t cmdTable[] = {
 #if defined(USE_BOARD_INFO) && defined(USE_SIGNATURE)
     CLI_COMMAND_DEF("signature", "get / set the board type signature", "[signature]", cliSignature),
 #endif
+    CLI_COMMAND_DEF("sleep", "pause input; input may be lost at or before the RX buffer size (USB 2048 B, UART 128 B)", "<seconds>", cliSleep),
 #ifdef USE_SERVOS
 #ifndef USE_QUAD_MIXER_ONLY
     CLI_COMMAND_DEF("smix", "servo mixer", "<rule> <servo> <source> <rate> <speed> <min> <max> <box>\r\n"
@@ -5600,7 +5653,7 @@ void cliProcess(void) {
     }
     // Be a little bit tricky.  Flush the last inputs buffer, if any.
     bufWriterFlush(cliWriter);
-    while (serialRxBytesWaiting(cliPort)) {
+    while (!cliIsSleeping() && serialRxBytesWaiting(cliPort)) {
         uint8_t c = serialRead(cliPort);
         if ((c == '\t' || c == '?') && memchr(cliBuffer, ' ', bufferIndex)) {
             cliCompleteArgument(c == '?');
@@ -5698,6 +5751,7 @@ void cliProcess(void) {
 
 void cliEnter(serialPort_t *serialPort) {
     cliMode = 1;
+    cliSleepActive = false;
     cliPort = serialPort;
     setPrintfSerialPort(cliPort);
     cliWriter = bufWriterInit(cliWriteBuffer, sizeof(cliWriteBuffer), (bufWrite_t)serialWriteBufShim, serialPort);
